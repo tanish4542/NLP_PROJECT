@@ -5,11 +5,12 @@ export function useSearch() {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<any>(null);
   const [isFetching, setFetching] = useState(false);
-  const useMocks = Boolean(import.meta.env.VITE_USE_MOCKS);
+  const useMocks = Boolean((import.meta as any).env?.VITE_USE_MOCKS);
 
   const search = async (query: string, num_results = 5, ranking: 'combined' | 'cosine' | 'tfidf' = 'combined') => {
     setFetching(true);
     setError(null);
+    (globalThis as any).__lastQuery = query;
     try {
       if (useMocks) {
         await new Promise((r) => setTimeout(r, 700));

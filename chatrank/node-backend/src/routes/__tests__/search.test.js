@@ -67,5 +67,37 @@ describe('POST /api/search', () => {
 
     expect(response.body.error).toContain('not available');
   });
+
+  it('should reject invalid num_results', async () => {
+    const response = await request(app)
+      .post('/api/search')
+      .send({ query: 'test', num_results: -1 })
+      .expect(400);
+    expect(response.body.error).toContain('num_results');
+  });
+
+  it('should reject unsupported ranking', async () => {
+    const response = await request(app)
+      .post('/api/search')
+      .send({ query: 'test', ranking: 'unsupported' })
+      .expect(400);
+    expect(response.body.error).toContain('Ranking');
+  });
+
+  it('should normalize spelling suggestions', async () => {
+    axios.post.mockResolvedValue({
+      data: {
+        query: 'machne learning',
+        ai_answer: 'Answer',
+        results: [],
+        spelling_suggestion: 'machine learning'
+      }
+    });
+    const response = await request(app)
+      .post('/api/search')
+      .send({ query: 'machne learning' })
+      .expect(200);
+    expect(response.body.did_you_mean).toBe('machine learning');
+  });
 });
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearch } from '@/lib/hooks/useSearch';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import ResultsPanel from './Results/ResultsPanel';
 
 export default function QuickSearch() {

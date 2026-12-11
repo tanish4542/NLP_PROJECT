@@ -11,7 +11,9 @@
 
 ```bash
 cd python-service
-pip install -r requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 cp .env.example .env
 # Edit .env and add your SERPAPI_KEY and GEMINI_API_KEY
 uvicorn app:app --reload --port 8001
@@ -26,20 +28,23 @@ cp .env.example .env
 npm run dev
 ```
 
-### Step 4: Setup React Frontend
+### Step 4: Setup Modern Frontend
 
 ```bash
-cd frontend
+cd modern-frontend
 npm install
-# Run on port 3001 to avoid conflict with Node backend on port 3000
-PORT=3001 npm start
+cp .env.example .env
+# Edit .env if needed (defaults work for local development)
+npm run dev
 ```
 
 ### Step 5: Test It!
 
-1. Open http://localhost:3001 in your browser (React runs on port 3001 to avoid conflict with Node backend on port 3000)
+1. Open http://localhost:5173 in your browser (Modern frontend runs on port 5173)
 2. Try searching: "machine learning applications"
 3. See the AI answer and ranked results with scores!
+
+**Note**: There's also a legacy React frontend in `frontend/` that runs on port 3001, but the modern frontend is recommended.
 
 ## 📝 Environment Variables
 
@@ -56,6 +61,12 @@ PORT=8001
 NODE_ENV=development
 PORT=3000
 PY_SERVICE_URL=http://localhost:8001
+```
+
+### modern-frontend/.env
+```
+VITE_API_URL=http://localhost:3000
+VITE_USE_MOCKS=false
 ```
 
 ## 🧪 Run Tests

@@ -8,8 +8,8 @@ export const api = axios.create({
   timeout: 15000
 });
 
-export function postChat(query: string) {
-  return api.post('/api/chatbot', { query });
+export function postChat(query: string, contextDocuments: unknown[] = []) {
+  return api.post('/api/chatbot', { query, context_documents: contextDocuments });
 }
 
 export function postSearch(query: string, num_results = 5, ranking: 'combined' | 'cosine' | 'tfidf' = 'combined') {

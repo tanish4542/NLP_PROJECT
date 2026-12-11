@@ -1,10 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
-const searchRoutes = require('./routes/search');
-const chatbotRoutes = require('./routes/chatbot');
 
 dotenv.config();
+
+const searchRoutes = require('./routes/search');
+const chatbotRoutes = require('./routes/chatbot');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -32,10 +33,12 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`ChatRank Gateway running on port ${PORT}`);
-  console.log(`Python service URL: ${PY_SERVICE_URL}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`ChatRank Gateway running on port ${PORT}`);
+    console.log(`Python service URL: ${PY_SERVICE_URL}`);
+  });
+}
 
 module.exports = app;
 

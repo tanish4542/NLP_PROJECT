@@ -14,11 +14,12 @@ export default function ChatModal({ open, onClose }: { open: boolean; onClose: (
           <div className="fixed inset-0 bg-black/60" aria-hidden="true" />
           <div className="fixed inset-0 overflow-y-auto">
             <div className="flex min-h-full items-end md:items-center justify-center p-4">
-              <Dialog.Panel as={motion.div}
+              <Dialog.Panel
+                as={motion.div}
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 24 }}
-                transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 24 } as any}
                 className="w-full md:max-w-3xl glass rounded-2xl p-0"
               >
                 <ChatHeader onClose={onClose} />

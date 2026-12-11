@@ -22,7 +22,7 @@ def initialize_gemini():
     genai.configure(api_key=GEMINI_API_KEY)
 
 
-def get_ai_answer(query: str) -> str:
+def get_ai_answer(query: str, context_documents: Optional[list] = None) -> str:
     """
     Get a 1-2 paragraph AI answer from Gemini for the query.
     Raises GeminiUnavailable if Gemini cannot respond.
@@ -30,24 +30,51 @@ def get_ai_answer(query: str) -> str:
     if not GEMINI_API_KEY:
         raise ValueError("GEMINI_API_KEY environment variable not set")
 
-    # Check cache
-    cached = cache.get('gemini', query)
+    context_documents = context_documents or []
+    context_signature = "|".join(
+        f"{document.get('title', '')}:{document.get('url', '')}:{(document.get('snippet') or document.get('text') or '')[:300]}"
+        for document in context_documents[:5]
+    )
+    cache_value = f"{query}|context={context_signature}"
+    cached = cache.get('gemini', cache_value)
     if cached:
         return cached
 
     try:
         initialize_gemini()
-        model = genai.GenerativeModel('models/gemini-2.0-flash')
+        model = genai.GenerativeModel('models/gemini-2.5-flash')
 
-        prompt = (
-            "You are writing a concise explanation for a student researching a topic.\n"
-            f"Topic: {query}\n\n"
-            "Write 1-2 short paragraphs (3-6 sentences total) that:\n"
-            "- Define or describe the topic clearly\n"
-            "- Mention key facts or important points\n"
-            "- Encourage the reader to verify details in reliable sources\n"
-            "Keep the tone educational and easy to understand."
-        )
+        context_lines = []
+        for index, document in enumerate(context_documents[:5], start=1):
+            title = document.get("title") or "Retrieved document"
+            url = document.get("url")
+            content = document.get("snippet") or document.get("text") or ""
+            content = content[:600]
+            context_lines.append(
+                f"[Source {index}] Title: {title}\nURL: {url or 'not provided'}\nContent: {content}"
+            )
+        context_block = "\n\n".join(context_lines)
+        if context_block:
+            prompt = (
+                "You are helping a student use retrieved search context.\n"
+                f"User question: {query}\n\n"
+                "Retrieved context:\n"
+                f"{context_block}\n\n"
+                "Answer in 1-2 short paragraphs (3-6 sentences total).\n"
+                "Use the retrieved context where it is sufficient.\n"
+                "Do not invent citations or URLs.\n"
+                "Clearly say when the context is insufficient and encourage the student "
+                "to verify details in the listed sources."
+            )
+        else:
+            prompt = (
+                "You are writing a concise explanation for a student researching a topic.\n"
+                f"Topic: {query}\n\n"
+                "No retrieved search context is available.\n"
+                "Write 1-2 short paragraphs (3-6 sentences total), clearly distinguish "
+                "general knowledge from retrieved evidence, do not invent citations or URLs, "
+                "and encourage verification."
+            )
 
         response = model.generate_content(
             prompt,
@@ -55,6 +82,7 @@ def get_ai_answer(query: str) -> str:
                 "temperature": 0.4,
                 "max_output_tokens": 256,
             },
+            request_options={"timeout": 7},
         )
 
         answer = (response.text or "").strip()
@@ -62,10 +90,13 @@ def get_ai_answer(query: str) -> str:
             raise GeminiUnavailable("Gemini returned an empty response.")
 
         # Add source suggestion
-        answer += "\n\nReview the search results below for sources and additional context."
+        if context_documents:
+            answer += "\n\nThis answer was informed by the retrieved results shown below."
+        else:
+            answer += "\n\nNo retrieved documents were available; this is general guidance, not a sourced conclusion."
 
         # Cache the answer
-        cache.set('gemini', query, answer)
+        cache.set('gemini', cache_value, answer)
 
         return answer
     except GeminiUnavailable:

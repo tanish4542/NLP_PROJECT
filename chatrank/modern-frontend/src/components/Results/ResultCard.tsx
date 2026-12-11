@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import type { SearchResult } from './ResultsPanel';
-import { highlightTerms } from '@/utils/highlight';
+import { escapeRegExp } from '@/utils/highlight';
 
 function Progress({ value }: { value: number }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
@@ -23,6 +23,19 @@ export default function ResultCard({
   index: number;
   metric: 'combined' | 'cosine' | 'tfidf';
 }) {
+  const getHighlightedParts = (text: string, query: string) => {
+    const terms = query
+      .toLowerCase()
+      .split(/\s+/)
+      .map((term) => escapeRegExp(term))
+      .filter((term) => term.length > 1);
+    if (!terms.length) return [text];
+    return text.split(new RegExp(`(${terms.join('|')})`, 'gi'));
+  };
+  const snippetParts = getHighlightedParts(
+    result.snippet || '',
+    (globalThis as any).__lastQuery || ''
+  );
   const score =
     metric === 'combined'
       ? result.combined_score ?? 0
@@ -46,7 +59,15 @@ export default function ResultCard({
           <div className="font-semibold truncate">{result.title}</div>
           <div className="text-xs text-white/60 truncate">{result.domain || result.url}</div>
           {result.snippet && (
-            <p className="mt-2 text-sm text-white/80 line-clamp-3" dangerouslySetInnerHTML={{ __html: highlightTerms(result.snippet || '', (globalThis as any).__lastQuery || '') }} />
+            <p className="mt-2 text-sm text-white/80 line-clamp-3">
+              {snippetParts.map((part, partIndex) =>
+                partIndex % 2 === 1 ? (
+                  <mark key={partIndex} className="bg-yellow-400/30">{part}</mark>
+                ) : (
+                  <span key={partIndex}>{part}</span>
+                )
+              )}
+            </p>
           )}
           <div className="mt-3 flex items-center gap-2 text-xs">
             <span className="rounded-full px-2 py-1 bg-white/5 border border-white/10">

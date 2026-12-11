@@ -20,7 +20,7 @@ def search_serpapi(query: str, num_results: int = 5) -> Dict:
         raise ValueError("SERPAPI_KEY environment variable not set")
     
     # Check cache first
-    cached = cache.get('serpapi', query)
+    cached = cache.get('serpapi', f"{query}|num={num_results}")
     if cached:
         return cached
     
@@ -35,6 +35,8 @@ def search_serpapi(query: str, num_results: int = 5) -> Dict:
         response = requests.get(SERPAPI_URL, params=params, timeout=10)
         response.raise_for_status()
         data = response.json()
+        if not isinstance(data, dict):
+            raise Exception("Malformed SerpApi response: expected a JSON object")
         
         # Check for rate limit
         if 'error' in data:
@@ -44,7 +46,7 @@ def search_serpapi(query: str, num_results: int = 5) -> Dict:
             raise Exception(f"SerpApi error: {error_msg}")
         
         # Cache the response
-        cache.set('serpapi', query, data)
+        cache.set('serpapi', f"{query}|num={num_results}", data)
         
         return data
     except requests.exceptions.RequestException as e:
@@ -61,9 +63,13 @@ def extract_organic_results(serpapi_response: Dict) -> List[Dict]:
         return []
     
     organic_results = serpapi_response.get('organic_results', [])
+    if not isinstance(organic_results, list):
+        return []
     
     results = []
     for item in organic_results:
+        if not isinstance(item, dict):
+            continue
         results.append({
             'title': item.get('title', 'No title'),
             'url': item.get('link', ''),

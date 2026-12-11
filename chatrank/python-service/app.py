@@ -2,7 +2,7 @@
 FastAPI application for ChatRank IR microservice.
 """
 import os
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+import asyncio
 from dotenv import load_dotenv
 
 # Load environment variables FIRST, before importing other modules
@@ -10,8 +10,8 @@ load_dotenv()
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import BaseModel, Field, field_validator
+from typing import List, Literal, Optional
 from searcher import search_serpapi, extract_organic_results
 from fetcher import fetch_and_extract
 from ranker import rank_documents
@@ -30,13 +30,30 @@ app.add_middleware(
 )
 
 class SearchRequest(BaseModel):
-    query: str
-    num_results: int = 5
-    ranking: str = "combined"  # "combined", "cosine", "tfidf"
-    alpha: float = 0.6
+    query: str = Field(..., min_length=1, max_length=500)
+    num_results: int = Field(default=5, ge=1, le=20)
+    ranking: Literal["combined", "cosine", "tfidf"] = "combined"
+    alpha: float = Field(default=0.6, ge=0.0, le=1.0)
+
+    @field_validator("query")
+    @classmethod
+    def query_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Query cannot be empty")
+        return value
 
 class ChatbotRequest(BaseModel):
-    query: str
+    query: str = Field(..., min_length=1, max_length=500)
+    context_documents: Optional[List[dict]] = Field(default=None, max_length=10)
+
+    @field_validator("query")
+    @classmethod
+    def query_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Query cannot be empty")
+        return value
 
 class SearchResponse(BaseModel):
     query: str
@@ -187,7 +204,7 @@ async def search(request: SearchRequest):
         if not organic_results:
             # No results, return AI answer only
             try:
-                ai_answer = get_ai_answer(query)
+                ai_answer = get_ai_answer(query, [])
             except ValueError as e:
                 error_msg = str(e)
                 if "GEMINI_API_KEY" in error_msg:
@@ -204,28 +221,42 @@ async def search(request: SearchRequest):
                 no_results=True
             )
         
-        # Fetch and extract content for each URL (with aggressive timeout protection)
-        # Use SerpApi snippets as primary content, fetch full text only if fast
+        # Start with snippets, then optionally add bounded full-page text.
         results = []
-        
-        # Use SerpApi snippets immediately, fetch full content in parallel with short timeout
-        # This ensures we return results quickly even if page fetching is slow
         for item in organic_results:
-            # Start with SerpApi snippet as primary content
             result = {
                 'title': item['title'],
                 'url': item['url'],
                 'domain': item['domain'],
                 'snippet': item.get('snippet', ''),
-                'text': None,  # Will be filled if fetch succeeds quickly
+                'text': None,
                 'preview_unavailable': False,
                 'raw_meta': item.get('raw_meta', {})
             }
             results.append(result)
-        
-        # Skip page fetching for now - use SerpApi snippets only for speed
-        # This ensures fast response times. Full page content can be fetched later if needed.
-        # All results already have snippets from SerpApi, which is sufficient for ranking
+
+        if os.getenv("ENABLE_PAGE_EXTRACTION", "true").lower() in {"1", "true", "yes"}:
+            async def extract_result(index: int, result: dict) -> None:
+                try:
+                    extracted = await asyncio.wait_for(
+                        asyncio.to_thread(fetch_and_extract, result["url"]),
+                        timeout=1.8,
+                    )
+                    if extracted.get("text"):
+                        result["text"] = extracted["text"]
+                        result["snippet"] = extracted.get("snippet") or result["snippet"]
+                        result["preview_unavailable"] = False
+                    else:
+                        result["preview_unavailable"] = True
+                except asyncio.TimeoutError:
+                    result["preview_unavailable"] = True
+                except Exception as e:
+                    print(f"[SEARCH] Page extraction failed for {result['url']}: {e}")
+                    result["preview_unavailable"] = True
+
+            await asyncio.gather(
+                *(extract_result(index, result) for index, result in enumerate(results[:10]))
+            )
         
         # Rank documents (use snippet if text is not available)
         # Prepare documents for ranking - use text if available, otherwise use snippet
@@ -238,11 +269,12 @@ async def search(request: SearchRequest):
         print(f"[SEARCH] Ranking documents with {len(results)} results...")
         alpha = request.alpha if request.ranking == "combined" else (1.0 if request.ranking == "cosine" else 0.0)
         try:
-            with ThreadPoolExecutor() as executor:
-                future = executor.submit(rank_documents, query, results, alpha)
-                ranked_results = future.result(timeout=5)  # 5 second timeout for ranking
+            ranked_results = await asyncio.wait_for(
+                asyncio.to_thread(rank_documents, query, results, alpha),
+                timeout=5,
+            )
             print(f"[SEARCH] Ranking complete, {len(ranked_results)} results")
-        except FutureTimeoutError:
+        except asyncio.TimeoutError:
             print(f"[SEARCH] Ranking timed out, using original order")
             ranked_results = results
         except Exception as e:
@@ -254,16 +286,14 @@ async def search(request: SearchRequest):
         ai_answer = None
         ai_error = None
 
-        def fetch_ai_answer():
-            return get_ai_answer(query)
-
         try:
-            with ThreadPoolExecutor() as executor:
-                future = executor.submit(fetch_ai_answer)
-                ai_answer = future.result(timeout=5)
+            ai_answer = await asyncio.wait_for(
+                asyncio.to_thread(get_ai_answer, query, ranked_results),
+                timeout=8,
+            )
             print(f"[SEARCH] AI answer received")
-        except FutureTimeoutError:
-            ai_error = "Gemini request timed out after 5 seconds."
+        except asyncio.TimeoutError:
+            ai_error = "Gemini request timed out after 8 seconds."
             print(f"[SEARCH] AI answer timed out")
         except GeminiUnavailable as e:
             ai_error = "Gemini service was unavailable."
@@ -305,7 +335,10 @@ async def chatbot(request: ChatbotRequest):
         if not query:
             raise HTTPException(status_code=400, detail="Query cannot be empty")
         
-        answer = get_ai_answer(query)
+        answer = await asyncio.wait_for(
+            asyncio.to_thread(get_ai_answer, query, request.context_documents or []),
+            timeout=8,
+        )
 
         return ChatbotResponse(query=query, answer=answer)
 
@@ -319,6 +352,8 @@ async def chatbot(request: ChatbotRequest):
         raise HTTPException(status_code=400, detail=error_msg)
     except GeminiUnavailable as e:
         raise HTTPException(status_code=503, detail=f"Gemini unavailable: {str(e)}")
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="Gemini request timed out")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to get AI answer: {str(e)}")
 

@@ -79,21 +79,25 @@ npm run dev
 
 The gateway will be available at `http://localhost:3000`
 
-#### 3. React Frontend
+#### 3. Modern Frontend (Vite + React + TypeScript)
 
 ```bash
-cd frontend
+cd modern-frontend
 npm install
 
-# Optional: Create .env file to override API URL and port
-# REACT_APP_API_URL=http://localhost:3000
-# PORT=3001
+# Optional: Create .env file to configure API URL
+# cp .env.example .env
+# Edit .env:
+# VITE_API_URL=http://localhost:3000
+# VITE_USE_MOCKS=false
 
-# Run the frontend (will use port 3001 by default to avoid conflict with Node backend)
-PORT=3001 npm start
+# Run the frontend
+npm run dev
 ```
 
-The frontend will open at `http://localhost:3001` (to avoid conflict with Node backend on port 3000)
+The modern frontend will open at `http://localhost:5173` (Vite default port)
+
+**Note**: There's also a legacy React frontend in the `frontend/` directory that runs on port 3001, but the modern frontend is recommended.
 
 ## 📋 Features
 
@@ -233,7 +237,11 @@ Proxies to Python service `/chatbot` endpoint.
 - `PY_SERVICE_URL`: URL of Python microservice (default: http://localhost:8001)
 - `MONGO_URI`: MongoDB connection string (optional, for query history)
 
-#### Frontend (`.env`)
+#### Modern Frontend (`.env`)
+- `VITE_API_URL`: Backend API URL (default: http://localhost:3000)
+- `VITE_USE_MOCKS`: Use mock data when backend unavailable (default: false)
+
+#### Legacy Frontend (`.env`)
 - `REACT_APP_API_URL`: Backend API URL (default: http://localhost:3000)
 
 ## 📊 Ranking Metrics Explained
@@ -313,11 +321,17 @@ chatrank/
 ## 🚀 Deployment
 
 ### Local Development
-Run all three services simultaneously in separate terminals:
 
+#### Quick Start (One Command)
+```bash
+./run-modern.sh
+```
+This starts all services including the modern frontend.
+
+#### Manual Start (Three Terminals)
 1. Terminal 1: `cd python-service && uvicorn app:app --reload --port 8001`
 2. Terminal 2: `cd node-backend && npm run dev`
-3. Terminal 3: `cd frontend && npm start`
+3. Terminal 3: `cd modern-frontend && npm run dev`
 
 ### Production
 - Use process managers (PM2 for Node, systemd for Python)
@@ -369,4 +383,17 @@ This is a student project for educational purposes.
 ---
 
 **Built with ❤️ for Information Retrieval course**
+
+## Implemented NLP and IR enhancements
+
+- Reusable preprocessing with stop-word removal, Porter stemming, and optional WordNet lemmatization.
+- Exact normalized query-term matching; no substring false matches.
+- TF-IDF cosine similarity and transparent combined ranking.
+- Optional bounded public-web page extraction with private-address and redirect protection.
+- Gemini prompts that receive retrieved source context.
+- Precision, recall, F1, MAP, MRR, and a labelled local sample evaluation.
+- Pydantic and Express validation for unsafe or malformed requests.
+- Safe snippet rendering in both frontend implementations.
+
+For formulas and implementation status, see `NLP_CONCEPTS.md`, `ALGORITHMS.md`, `TESTING_REPORT.md`, `PROJECT_REVIEW.md`, and `VIVA_PREPARATION.md`.
 

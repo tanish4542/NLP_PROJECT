@@ -1,0 +1,26 @@
+{
+  "description": "Small labelled local sample, not a claim about live Google search accuracy",
+  "queries": [
+    {
+      "query": "machine learning applications",
+      "documents": {
+        "ml-overview": "Machine learning applications use trained models for prediction.",
+        "recipe": "Vegetable recipes and cooking techniques.",
+        "ml-health": "Health applications of machine learning include diagnostics.",
+        "ml-finance": "Finance uses machine learning for fraud detection."
+      },
+      "relevant": ["ml-overview", "ml-health", "ml-finance"],
+      "ranked": ["ml-overview", "ml-finance", "recipe", "ml-health"]
+    },
+    {
+      "query": "information retrieval cosine similarity",
+      "documents": {
+        "ir-intro": "Information retrieval ranks documents using cosine similarity.",
+        "database": "Database indexes can store document identifiers.",
+        "ir-tfidf": "TF-IDF and cosine similarity measure document relevance."
+      },
+      "relevant": ["ir-intro", "ir-tfidf"],
+      "ranked": ["ir-tfidf", "database", "ir-intro"]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ describe('App', () => {
   it('renders search bar', () => {
     render(<App />);
     expect(screen.getByPlaceholderText(/enter your search query/i)).toBeInTheDocument();
-    expect(screen.getByText(/search/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^search$/i })).toBeInTheDocument();
   });
 
   it('submits search query', async () => {
@@ -40,7 +40,7 @@ describe('App', () => {
     render(<App />);
     
     const input = screen.getByPlaceholderText(/enter your search query/i);
-    const button = screen.getByText(/search/i);
+    const button = screen.getByRole('button', { name: /^search$/i });
 
     await userEvent.type(input, 'test query');
     await userEvent.click(button);
@@ -60,13 +60,13 @@ describe('App', () => {
     render(<App />);
     
     const input = screen.getByPlaceholderText(/enter your search query/i);
-    const button = screen.getByText(/search/i);
+    const button = screen.getByRole('button', { name: /^search$/i });
 
     await userEvent.type(input, 'test');
     await userEvent.click(button);
 
     await waitFor(() => {
-      expect(screen.getByText(/error/i)).toBeInTheDocument();
+      expect(screen.getByText(/search failed/i)).toBeInTheDocument();
     });
   });
 });

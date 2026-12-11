@@ -2,7 +2,19 @@
 Unit tests for ranking logic.
 """
 import pytest
+import os
+from pathlib import Path
 from ranker import compute_ranking_metrics, normalize_scores, rank_documents
+from preprocessing import preprocess_text, tokenize
+from evaluation import (
+    precision_at_k,
+    recall_at_k,
+    f1_at_k,
+    average_precision,
+    reciprocal_rank,
+    mean_average_precision,
+    mean_reciprocal_rank,
+)
 
 def test_normalize_scores():
     """Test min-max normalization."""
@@ -95,6 +107,70 @@ def test_rank_documents():
     # Results should be sorted by combined_score (descending)
     for i in range(len(ranked) - 1):
         assert ranked[i]['combined_score'] >= ranked[i + 1]['combined_score']
+
+
+@pytest.mark.parametrize("query", ["!!!", "   ", "@@@", ""])
+def test_punctuation_and_blank_queries(query):
+    cosine, term, combined = compute_ranking_metrics(query, ["Machine learning", "Cooking"])
+    assert len(cosine) == 2
+    assert cosine == [0.0, 0.0]
+    assert term == [0.0, 0.0]
+    assert combined == [0.0, 0.0]
+
+
+def test_exact_token_matching_does_not_use_substrings():
+    cosine, term, combined = compute_ranking_metrics(
+        "art",
+        ["party games", "architecture", "art history"],
+    )
+    assert term[0] == 0.0
+    assert term[1] == 0.0
+    assert term[2] > 0.0
+
+
+def test_duplicate_documents_keep_consistent_scores():
+    results = [
+        {"title": "A", "text": "machine learning"},
+        {"title": "B", "text": "machine learning"},
+    ]
+    ranked = rank_documents("machine learning", results)
+    assert ranked[0]["combined_score"] == ranked[1]["combined_score"]
+
+
+def test_invalid_alpha():
+    with pytest.raises(ValueError):
+        compute_ranking_metrics("machine learning", ["machine learning"], alpha=1.5)
+
+
+def test_preprocessing_normalizes_and_can_be_disabled(monkeypatch):
+    text = preprocess_text(
+        "Running Machines!!!",
+        stemming=True,
+        lemmatization=False,
+        remove_stop_words=True,
+    )
+    assert "run" in text
+    assert "machin" in text
+    assert tokenize("ML, NLP-2026!") == ["ml", "nlp-2026"]
+
+
+def test_precision_recall_f1():
+    relevant = {"d1", "d2", "d3"}
+    retrieved = ["d1", "x", "d2", "y"]
+    assert precision_at_k(relevant, retrieved, 4) == pytest.approx(0.5)
+    assert recall_at_k(relevant, retrieved, 4) == pytest.approx(2 / 3)
+    assert f1_at_k(relevant, retrieved, 4) == pytest.approx(0.5714285714)
+
+
+def test_average_precision_rr_map_mrr():
+    relevant = [{"d1", "d2"}, {"d1"}]
+    retrieved = [["x", "d1", "d2"], ["d1"]]
+    assert average_precision(relevant[0], retrieved[0]) == pytest.approx((1 / 2 + 2 / 3) / 2)
+    assert reciprocal_rank(relevant[0], retrieved[0]) == 0.5
+    assert mean_average_precision(relevant, retrieved) == pytest.approx(
+        ((1 / 2 + 2 / 3) / 2 + 1.0) / 2
+    )
+    assert mean_reciprocal_rank(relevant, retrieved) == pytest.approx(0.75)
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])

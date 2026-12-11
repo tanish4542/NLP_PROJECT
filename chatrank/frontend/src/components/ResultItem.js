@@ -2,21 +2,17 @@ import React from 'react';
 import './ResultItem.css';
 
 function ResultItem({ result, rank, query, rankingMode }) {
-  const highlightQueryTerms = (text) => {
-    if (!text || !query) return text;
-    
-    const terms = query.toLowerCase().split(/\s+/);
-    let highlighted = text;
-    
-    terms.forEach(term => {
-      if (term.length > 2) {
-        const regex = new RegExp(`(${term})`, 'gi');
-        highlighted = highlighted.replace(regex, '<mark>$1</mark>');
-      }
-    });
-    
-    return { __html: highlighted };
+  const getHighlightedParts = (text) => {
+    if (!text || !query) return [text];
+    const terms = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(term => term.length > 2)
+      .map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!terms.length) return [text];
+    return text.split(new RegExp(`(${terms.join('|')})`, 'gi'));
   };
+  const snippetParts = getHighlightedParts(result.snippet);
 
   const getDisplayScore = () => {
     switch (rankingMode) {
@@ -50,10 +46,13 @@ function ResultItem({ result, rank, query, rankingMode }) {
       </div>
       
       {result.snippet && (
-        <p 
-          className="result-snippet"
-          dangerouslySetInnerHTML={highlightQueryTerms(result.snippet)}
-        />
+        <p className="result-snippet">
+          {snippetParts.map((part, index) =>
+            index % 2 === 1
+              ? <mark key={index}>{part}</mark>
+              : <span key={index}>{part}</span>
+          )}
+        </p>
       )}
       
       {result.preview_unavailable && (

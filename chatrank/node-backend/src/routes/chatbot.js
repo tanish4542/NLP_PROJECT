@@ -11,10 +11,17 @@ router.post('/', async (req, res, next) => {
     if (!query || typeof query !== 'string' || query.trim().length === 0) {
       return res.status(400).json({ error: 'Query is required and must be a non-empty string' });
     }
+    if (query.trim().length > 500) {
+      return res.status(400).json({ error: 'Query must not exceed 500 characters' });
+    }
+    const context_documents = Array.isArray(req.body.context_documents)
+      ? req.body.context_documents.slice(0, 10)
+      : [];
     
     // Proxy to Python service
     const response = await axios.post(`${PY_SERVICE_URL}/chatbot`, {
-      query: query.trim()
+      query: query.trim(),
+      context_documents
     }, {
       timeout: 15000 // 15 second timeout
     });
@@ -28,7 +35,7 @@ router.post('/', async (req, res, next) => {
       });
     } else if (error.code === 'ECONNREFUSED') {
       res.status(503).json({ error: 'Python service is not available. Please ensure it is running.' });
-    } else if (error.code === 'ETIMEDOUT') {
+    } else if (error.code === 'ETIMEDOUT' || error.code === 'ECONNABORTED') {
       res.status(504).json({ error: 'Request to Python service timed out' });
     } else {
       next(error);

@@ -1,17 +1,20 @@
 """
-TF-IDF ranking logic: cosine similarity and TF-IDF term score computation.
+TF-IDF ranking logic: cosine similarity and TF-IDF term scoring.
+
+The term score is the mean exact-match TF-IDF weight of unique preprocessed
+query terms found as complete unigrams in the document vector. Bigrams remain
+part of TF-IDF cosine similarity but are never double-counted in the term score.
 """
-import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from typing import List, Dict, Tuple
-import re
+
+from preprocessing import preprocess_text, tokenize
 
 def tokenize_query(query: str) -> List[str]:
-    """Simple tokenization for query."""
-    # Lowercase and split on whitespace
-    tokens = re.findall(r'\b\w+\b', query.lower())
-    return tokens
+    """Return unique normalized, exact-match query terms."""
+    processed = preprocess_text(query)
+    return list(dict.fromkeys(tokenize(processed)))
 
 def compute_ranking_metrics(
     query: str,
@@ -29,6 +32,8 @@ def compute_ranking_metrics(
     Returns:
         Tuple of (cosine_scores, tfidf_term_scores, combined_scores)
     """
+    if not 0.0 <= float(alpha) <= 1.0:
+        raise ValueError("alpha must be between 0.0 and 1.0")
     if not documents or all(not doc for doc in documents):
         return [0.0] * len(documents), [0.0] * len(documents), [0.0] * len(documents)
     
@@ -37,24 +42,30 @@ def compute_ranking_metrics(
     valid_indices = []
     for i, doc in enumerate(documents):
         if doc and len(doc.strip()) > 0:
-            valid_docs.append(doc)
-            valid_indices.append(i)
+            prepared = preprocess_text(doc)
+            if prepared:
+                valid_docs.append(prepared)
+                valid_indices.append(i)
     
     if not valid_docs:
         return [0.0] * len(documents), [0.0] * len(documents), [0.0] * len(documents)
     
     # Build TF-IDF vectorizer
+    prepared_documents = valid_docs
+    prepared_query = preprocess_text(query)
+    if not prepared_query:
+        return [0.0] * len(documents), [0.0] * len(documents), [0.0] * len(documents)
+
     vectorizer = TfidfVectorizer(
         stop_words='english',
         ngram_range=(1, 2),
         max_features=5000
     )
-    
-    # Fit on documents and transform
-    doc_vectors = vectorizer.fit_transform(valid_docs)
-    
-    # Transform query
-    query_vector = vectorizer.transform([query.lower()])
+    try:
+        doc_vectors = vectorizer.fit_transform(prepared_documents)
+    except ValueError:
+        return [0.0] * len(documents), [0.0] * len(documents), [0.0] * len(documents)
+    query_vector = vectorizer.transform([prepared_query])
     
     # Compute cosine similarity
     cosine_sims = cosine_similarity(query_vector, doc_vectors).flatten()
@@ -63,29 +74,18 @@ def compute_ranking_metrics(
     # For each query token, sum its TF-IDF value in the document
     query_tokens = tokenize_query(query)
     tfidf_term_scores = []
-    
     feature_names = vectorizer.get_feature_names_out()
-    query_vector_dense = query_vector.toarray()[0]
     doc_vectors_dense = doc_vectors.toarray()
+    unigram_features = {feature for feature in feature_names if " " not in feature}
+    feature_to_index = {feature: i for i, feature in enumerate(feature_names)}
     
     for doc_vec in doc_vectors_dense:
         score = 0.0
-        matched_terms = 0
-        
         for token in query_tokens:
-            # Check if token exists in vocabulary (possibly as n-gram)
-            for i, feature in enumerate(feature_names):
-                if token in feature:  # Token is part of this feature (could be unigram or bigram)
-                    score += doc_vec[i]
-                    matched_terms += 1
-        
-        # Normalize by number of query terms (or matched terms if any)
-        if matched_terms > 0:
-            score = score / len(query_tokens)  # Normalize by query length
-        else:
-            score = 0.0
-        
-        tfidf_term_scores.append(score)
+            if token in unigram_features:
+                index = feature_to_index[token]
+                score += float(doc_vec[index])
+        tfidf_term_scores.append(score / len(query_tokens) if query_tokens else 0.0)
     
     # Create full lists with zeros for invalid documents
     full_cosine = [0.0] * len(documents)
@@ -95,9 +95,8 @@ def compute_ranking_metrics(
         full_cosine[valid_idx] = float(cosine_sims[idx])
         full_tfidf[valid_idx] = float(tfidf_term_scores[idx])
     
-    # Normalize scores to 0..1 range (min-max normalization)
-    cosine_scores = normalize_scores(full_cosine)
-    tfidf_scores = normalize_scores(full_tfidf)
+    cosine_scores = [float(max(0.0, min(1.0, score))) for score in full_cosine]
+    tfidf_scores = [float(max(0.0, min(1.0, score))) for score in full_tfidf]
     
     # Compute combined scores
     combined_scores = [
